@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Music Theory Dashboard</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for Audio -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Tonal.js for Theory -->
+    <script src="https://cdn.jsdelivr.net/npm/tonal/browser/tonal.min.js"></script>
+    <!-- VexFlow for Notation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vexflow/3.0.9/vexflow-min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #191919; color: #e0e0e0; }
+        
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #191919; }
+        ::-webkit-scrollbar-thumb { background: #444; }
+        ::-webkit-scrollbar-thumb:hover { background: #666; }
+
+        /* Piano Keys */
+        .white-key { transition: background-color 0.1s; border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; position: relative; }
+        .black-key { transition: background-color 0.1s; border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; position: relative; }
+        
+        /* Active States */
+        .key-active.white-key { background-color: #06b6d4 !important; box-shadow: 0 0 15px rgba(6, 182, 212, 0.5) inset; }
+        .key-active.black-key { background-color: #0891b2 !important; box-shadow: 0 0 10px rgba(6, 182, 212, 0.4); }
+        .key-in-scale.white-key { background-color: #e5e5e5; box-shadow: inset 0 -4px 0 #10b981; }
+        .key-in-scale.black-key { box-shadow: inset 0 -4px 0 #059669; }
+
+        /* SVG Interactables */
+        .interactive-svg-node { cursor: pointer; transition: all 0.2s ease; }
+        .interactive-svg-node:hover circle { fill: #444; stroke: #0ea5e9; }
+        .svg-node-active circle { fill: #0ea5e9 !important; stroke: #bae6fd !important; filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.8)); }
+        .svg-node-active text { fill: #ffffff !important; font-weight: bold; }
+        
+        .cof-wedge { cursor: pointer; transition: opacity 0.2s; }
+        .cof-wedge:hover { opacity: 0.8; }
+        .cof-active path { fill: #0ea5e9 !important; }
+        .cof-active text.key-label { fill: #ffffff !important; }
+
+        /* Toggle Switch */
+        .toggle-checkbox:checked { right: 0; border-color: #0ea5e9; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #0ea5e9; }
+        
+        /* Utility */
+        .bg-panel { background-color: #222222; }
+        .bg-panel-dark { background-color: #333333; }
+        .border-panel { border-color: #444444; }
+        
+        /* Metronome Beats */
+        .beat-indicator { flex-grow: 1; height: 8px; background-color: #333; border: 1px solid #444; transition: all 0.1s; }
+        .beat-indicator.active { background-color: #06b6d4 !important; box-shadow: 0 0 10px #06b6d4; }
+        
+        /* Tables */
+        .info-table th, .info-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid #333; }
+        .info-table th { color: #888; font-weight: 600; }
+        .info-table tr:last-child td { border-bottom: none; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyan-500 selection:text-white overflow-x-hidden">
+
+    <!-- Audio Start Overlay (Hidden by Default) -->
+    <div id="start-overlay" class="fixed inset-0 z-50 items-center justify-center backdrop-blur-md" style="background-color: rgba(25,25,25,0.95); display: none;">
+        <div class="text-center p-8 bg-panel border border-panel max-w-md shadow-2xl shadow-black">
+            <h1 class="text-2xl font-bold mb-4 text-cyan-400">Audio Initialization Required</h1>
+            <p class="mb-8 text-[#aaaaaa] text-sm">To hear playback and use the metronome, your browser requires you to explicitly enable the audio engine.</p>
+            <div class="flex gap-4 justify-center">
+                <button id="cancel-btn" class="bg-panel-dark hover:bg-[#444] text-[#aaa] font-bold py-2 px-6 border border-[#555] transition-all">Cancel</button>
+                <button id="start-btn" class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 px-6 transition-all hover:scale-105">Initialize Audio</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header & Toolbars -->
+    <header class="bg-panel border-b border-panel p-3 px-6 flex flex-wrap justify-between items-center z-10">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-cyan-600 flex items-center justify-center rounded-sm shadow">
+                <!-- Updated Piano Icon -->
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"></path>
+                    <line x1="8" y1="5" x2="8" y2="13"></line>
+                    <line x1="16" y1="5" x2="16" y2="13"></line>
+                    <line x1="12" y1="5" x2="12" y2="13"></line>
+                </svg>
+            </div>
+            <h1 class="text-lg font-bold text-[#e0e0e0] tracking-wide">Theory Dashboard</h1>
+        </div>
+        
+        <!-- Global Controls -->
+        <div class="flex items-center gap-6 px-4 py-2 border border-panel" style="background-color: #191919;">
+            
+            <!-- Reset All -->
+            <button id="btn-reset-all" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 border border-[#555] transition-colors font-semibold uppercase tracking-wider">Reset All</button>
+
+            <div class="w-px h-5 bg-[#444]"></div>
+
+            <!-- Mute Toggle & Global Volume -->
+            <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2 cursor-pointer group" id="btn-mute-wrap">
+                    <span class="text-xs font-semibold text-[#888888] uppercase tracking-wider group-hover:text-[#aaa] transition-colors">Audio</span>
+                    <button id="btn-mute" class="text-red-500 transition-colors">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5 10v4a2 2 0 002 2h2.28l4.72 4.72a.5.5 0 00.854-.353V3.633a.5.5 0 00-.854-.353l-4.72 4.72H7a2 2 0 00-2 2z"></path></svg>
+                    </button>
+                </div>
+                <input type="range" id="global-vol-slider" min="-60" max="10" value="0" class="w-16 md:w-20 h-1 bg-[#444] appearance-none cursor-pointer" title="Master Volume">
+            </div>
+            
+            <div class="w-px h-5 bg-[#444]"></div>
+
+            <!-- Hold Notes Toggle -->
+            <div class="flex items-center gap-2 cursor-pointer" id="toggle-hold-wrap">
+                <span class="text-xs font-semibold text-[#888888] uppercase tracking-wider">Hold Notes</span>
+                <div class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                    <input type="checkbox" name="toggle" id="toggle-hold" class="toggle-checkbox absolute block w-5 h-5 bg-white border-4 border-[#555] appearance-none cursor-pointer z-10 transition-all right-5 rounded-none"/>
+                    <label for="toggle-hold" class="toggle-label block overflow-hidden h-5 bg-[#555] cursor-pointer transition-colors rounded-none"></label>
+                </div>
+            </div>
+            
+            <button id="btn-clear" class="hidden text-xs bg-red-500/20 text-red-400 hover:bg-red-500/40 px-2 py-1 border border-red-500/50 transition-colors">Clear All</button>
+
+            <div class="w-px h-5 bg-[#444]"></div>
+
+            <!-- 37 / 88 Key Toggle -->
+            <div class="flex items-center gap-2 cursor-pointer" id="toggle-range-wrap">
+                <span class="text-xs font-semibold text-[#888888] uppercase tracking-wider" id="lbl-range">37 Keys</span>
+                <div class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                    <input type="checkbox" name="toggle" id="toggle-range" class="toggle-checkbox absolute block w-5 h-5 bg-white border-4 border-[#555] appearance-none cursor-pointer z-10 transition-all right-5 rounded-none"/>
+                    <label for="toggle-range" class="toggle-label block overflow-hidden h-5 bg-[#555] cursor-pointer transition-colors rounded-none"></label>
+                </div>
+            </div>
+
+            <div class="w-px h-5 bg-[#444]"></div>
+
+            <!-- PC Keyboard Toggle -->
+            <div class="flex items-center gap-2 cursor-pointer" id="toggle-pckey-wrap" title="Use A,W,S,E,D,F,T,G,Y,H,U,J,K mapped to C4-C5">
+                <span class="text-xs font-semibold text-[#888888] uppercase tracking-wider">PC Keybd</span>
+                <div class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                    <input type="checkbox" name="toggle" id="toggle-pckey" class="toggle-checkbox absolute block w-5 h-5 bg-white border-4 border-[#555] appearance-none cursor-pointer z-10 transition-all right-5 rounded-none"/>
+                    <label for="toggle-pckey" class="toggle-label block overflow-hidden h-5 bg-[#555] cursor-pointer transition-colors rounded-none"></label>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Grid Dashboard -->
+    <main class="flex-grow flex flex-col">
+        
+        <!-- Row 1: Circle of Fifths & Tonnetz -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 border-b border-panel bg-panel">
+            <div class="lg:col-span-5 border-r border-panel p-6 flex flex-col items-center justify-center relative min-h-[300px] lg:min-h-[350px]">
+                <h3 class="absolute top-4 left-6 text-xs font-bold text-[#888888] uppercase tracking-wider">Circle of 5ths</h3>
+                <div id="cof-container" class="w-full max-w-[440px] aspect-square mt-4"></div>
+            </div>
+
+            <div class="lg:col-span-7 p-0 flex flex-col relative min-h-[300px] lg:min-h-[350px]">
+                <div class="flex justify-between items-start absolute top-4 left-6 right-6 z-10 pointer-events-none">
+                    <h3 class="text-xs font-bold text-[#888888] uppercase tracking-wider">Tonnetz Lattice</h3>
+                </div>
+                <div id="tonnetz-container" class="w-full h-full flex-grow flex items-center justify-center overflow-hidden" style="background-color: #1a1a1a;"></div>
+            </div>
+        </div>
+
+        <!-- Row 2: Staff & Context Tools -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 border-b border-panel bg-panel">
+            <div class="lg:col-span-5 border-r border-panel p-4 relative flex flex-col justify-center min-h-[200px]">
+                <div class="absolute top-3 left-4 flex items-center gap-2 z-10">
+                    <span class="bg-cyan-900/40 text-cyan-400 text-xs font-bold px-2 py-1 border border-cyan-800" id="key-sig-badge">C Major</span>
+                    <span class="bg-panel-dark text-[#aaaaaa] text-xs px-2 py-1 border border-[#555]" id="chord-badge">Chord: -</span>
+                </div>
+                <div id="staff-container" class="w-full flex justify-center mt-4"></div>
+            </div>
+
+            <div class="lg:col-span-7 grid grid-cols-2">
+                <div class="border-r border-panel p-5">
+                    <h3 class="text-xs font-bold text-[#888888] uppercase tracking-wider mb-3">Global Key/Scale</h3>
+                    <div class="flex gap-2 mb-5">
+                        <select id="scale-root" class="bg-panel-dark border border-[#555] text-white text-sm focus:ring-cyan-500 outline-none p-1.5 w-1/3 rounded-none"></select>
+                        <select id="scale-type" class="bg-panel-dark border border-[#555] text-white text-sm focus:ring-cyan-500 outline-none p-1.5 w-2/3 rounded-none">
+                            <option value="major">Major</option>
+                            <option value="minor">Natural Minor</option>
+                            <option value="harmonic minor">Harmonic Minor</option>
+                            <option value="melodic minor">Melodic Minor</option>
+                        </select>
+                    </div>
+                    
+                    <h3 class="text-xs font-bold text-[#888888] uppercase tracking-wider mb-2">Diatonic Chords</h3>
+                    <div id="diatonic-chords" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <div class="p-5 flex flex-col">
+                    <h3 class="text-xs font-bold text-[#888888] uppercase tracking-wider mb-3">Chord Explorer</h3>
+                    <div class="flex gap-2 mb-4">
+                        <select id="chord-root" class="bg-panel-dark border border-[#555] text-white text-sm focus:ring-cyan-500 outline-none p-1.5 w-1/3 rounded-none"></select>
+                        <select id="chord-type" class="bg-panel-dark border border-[#555] text-white text-sm focus:ring-cyan-500 outline-none p-1.5 w-2/3 rounded-none">
+                            <option value="M">Major</option>
+                            <option value="m">Minor</option>
+                            <option value="dim">Diminished</option>
+                            <option value="aug">Augmented</option>
+                            <option value="7">Dominant 7th</option>
+                            <option value="maj7">Major 7th</option>
+                            <option value="m7">Minor 7th</option>
+                        </select>
+                    </div>
+                    <button id="btn-play-chord" class="w-full mt-auto bg-panel-dark hover:bg-[#444] border border-[#555] text-cyan-400 text-sm font-semibold py-2 transition-colors rounded-none">
+                        Visualize & Play
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Full Width Piano Section (Moved Above Rhythm & Charts) -->
+        <section class="bg-panel border-b border-panel p-3 flex flex-col z-20 overflow-hidden">
+            <h3 class="text-xs font-bold text-[#888888] uppercase tracking-wider mb-2 px-1">Interactive Keyboard</h3>
+            <div class="w-full pb-1 flex justify-center">
+                <div id="piano-container" class="relative h-36 select-none w-full"></div>
+            </div>
+        </section>
+
+        <!-- Row 3: Rhythm & Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 bg-panel">
+            
+            <!-- Metronome -->
+            <div class="lg:col-span-4 border-r border-panel p-5 flex flex-col justify-center">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xs font-bold text-[#888888] uppercase tracking-wider">Metronome</h3>
+                    <div class="flex gap-2 w-3/5">
+                        <select id="metro-ts" class="bg-panel-dark border border-[#555] text-white text-xs focus:ring-cyan-500 outline-none p-1 w-1/2 rounded-none">
+                            <option value="2">2/4</option>
+                            <option value="3">3/4</option>
+                            <option value="4" selected>4/4</option>
+                            <option value="5">5/4</option>
+                            <option value="6">6/8</option>
+                        </select>
+                        <select id="metro-sound" class="bg-panel-dark border border-[#555] text-white text-xs focus:ring-cyan-500 outline-none p-1 w-1/2 rounded-none">
+                            <option value="beep">Beep</option>
+                            <option value="click">Click</option>
+                            <option value="wood">Woodblock</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-4 mb-5">
+                    <button id="btn-metro-play" class="bg-[#333] hover:bg-[#444] border border-[#555] text-[#ccc] w-12 h-12 flex items-center justify-center transition-colors flex-shrink-0">
+                        <!-- Play SVG -->
+                        <svg id="icon-play" class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                        <!-- Stop SVG (Hidden) -->
+                        <svg id="icon-stop" class="w-6 h-6 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 00-1 1v4a1 1 0 001 1h4a1 1 0 001-1V8a1 1 0 00-1-1H8z" clip-rule="evenodd"></path></svg>
+                    </button>
+                    <div class="flex-grow flex flex-col gap-3">
+                        <div>
+                            <div class="flex justify-between text-xs text-[#aaaaaa] mb-1 font-semibold">
+                                <span>BPM</span>
+                                <span id="bpm-display" class="text-cyan-400">120</span>
+                            </div>
+                            <input type="range" id="bpm-slider" min="40" max="240" value="120" class="w-full h-1 bg-[#444] appearance-none cursor-pointer">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs text-[#aaaaaa] mb-1 font-semibold">
+                                <span>Volume</span>
+                            </div>
+                            <input type="range" id="metro-vol-slider" min="-60" max="10" value="-5" class="w-full h-1 bg-[#444] appearance-none cursor-pointer">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex gap-2 justify-between" id="beat-indicators">
+                    <!-- Populated dynamically by JS -->
+                </div>
+            </div>
+
+            <!-- Time Signatures Chart -->
+            <div class="lg:col-span-4 border-r border-panel p-5">
+                <h3 class="text-xs font-bold text-[#888888] uppercase tracking-wider mb-3">Time Signatures</h3>
+                <table class="w-full text-xs text-[#aaaaaa] info-table">
+                    <thead><tr><th>Symbol</th><th>Name</th><th>Meaning</th></tr></thead>
+                    <tbody>
+                        <tr><td class="text-cyan-400 font-bold">4/4 or C</td><td>Common Time</td><td>4 beats/measure, quarter note gets 1 beat</td></tr>
+                        <tr><td class="text-cyan-400 font-bold">3/4</td><td>Waltz Time</td><td>3 beats/measure, quarter note gets 1 beat</td></tr>
+                        <tr><td class="text-cyan-400 font-bold">2/2 or ¢</td><td>Cut Time</td><td>2 beats/measure, half note gets 1 beat</td></tr>
+                        <tr><td class="text-cyan-400 font-bold">6/8</td><td>Compound Duple</td><td>2 macro-beats divided into 3 eighth notes</td></tr>
+                        <tr><td class="text-cyan-400 font-bold">12/8</td><td>Compound Quad</td><td>4 macro-beats divided into 3 eighth notes</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Tempo Chart -->
+            <div class="lg:col-span-4 p-5">
+                <h3 class="text-xs font-bold text-[#888888] uppercase tracking-wider mb-3">Tempo Chart (BPM)</h3>
+                <div class="grid grid-cols-2 gap-x-4">
+                    <table class="w-full text-xs text-[#aaaaaa] info-table">
+                        <tbody>
+                            <tr><td class="font-semibold text-white">Grave</td><td>20 - 40</td></tr>
+                            <tr><td class="font-semibold text-white">Largo</td><td>40 - 60</td></tr>
+                            <tr><td class="font-semibold text-white">Adagio</td><td>66 - 76</td></tr>
+                            <tr><td class="font-semibold text-white">Andante</td><td>76 - 108</td></tr>
+                            <tr><td class="font-semibold text-white">Moderato</td><td>108 - 120</td></tr>
+                        </tbody>
+                    </table>
+                    <table class="w-full text-xs text-[#aaaaaa] info-table">
+                        <tbody>
+                            <tr><td class="font-semibold text-white">Allegro</td><td>120 - 156</td></tr>
+                            <tr><td class="font-semibold text-white">Vivace</td><td>156 - 176</td></tr>
+                            <tr><td class="font-semibold text-white">Presto</td><td>168 - 200</td></tr>
+                            <tr><td class="font-semibold text-white">Prestissimo</td><td>200+</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // --- Globals & State ---
+        let synth;
+        const metroSynths = {};
+        let metroVolumeNode;
+        let isAudioInitialized = false;
+        let isMuted = true; // Default to muted
+        
+        const activeNotes = new Set();
+        let isMouseDown = false;
+        let isHoldMode = false;
+        let pianoMode = 'compact'; 
+        let isPcKeyboardEnabled = false;
+        
+        let isMetroPlaying = false;
+        let beatCount = 0;
+        let currentMetroBeats = 4;
+        let currentMetroSound = 'beep';
+
+        let currentRoot = "C";
+        let currentScaleType = "major";
+        let currentScaleNotes = [];
+        let currentKeySignature = "C";
+
+        // Includes sharps & flats explicitly for the dropdowns
+        const roots = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];
+        
+        const keySigMap = {
+            "C": "C", "Am": "C", "G": "G", "Em": "G", "D": "D", "Bm": "D",
+            "A": "A", "F#m": "A", "E": "E", "C#m": "E", "B": "B", "G#m": "B",
+            "F#": "F#", "D#m": "F#", "Gb": "Cb", "Db": "Db", "Bbm": "Db", 
+            "Ab": "Ab", "Fm": "Ab", "Eb": "Eb", "Cm": "Eb", "Bb": "Bb", "Gm": "Bb", 
+            "F": "F", "Dm": "F", "C#": "C#", "A#m": "C#", "D#": "D#", "G#": "G#"
+        };
+
+        const pitchClassMap = ["C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B"];
+
+        // Updated PC Keymap to use flat notations, correctly syncing with Tonal.js MIDI output
+        const pcKeyMap = {
+            'a': 'C4', 'w': 'Db4', 's': 'D4', 'e': 'Eb4', 'd': 'E4', 'f': 'F4',
+            't': 'Gb4', 'g': 'G4', 'y': 'Ab4', 'h': 'A4', 'u': 'Bb4', 'j': 'B4',
+            'k': 'C5', 'o': 'Db5', 'l': 'D5', 'p': 'Eb5', ';': 'E5', '\'': 'F5'
+        };
+        const activePcKeys = new Set();
+
+        // --- Initialization ---
+        window.addEventListener('mousedown', () => isMouseDown = true);
+        window.addEventListener('mouseup', () => {
+            isMouseDown = false;
+            if (!isHoldMode && activeNotes.size > 0) {
+                const notes = Array.from(activeNotes);
+                notes.forEach(n => releaseNoteStrict(n));
+            }
+        });
+        window.addEventListener('mouseleave', () => { isMouseDown = false; });
+
+        window.addEventListener('keydown', (e) => {
+            if (!isPcKeyboardEnabled || e.repeat) return;
+            const note = pcKeyMap[e.key.toLowerCase()];
+            if (note) {
+                activePcKeys.add(e.key.toLowerCase());
+                if (!isAudioInitialized) {
+                    document.getElementById("start-overlay").style.display = "flex";
+                } else {
+                    playNote(note);
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (!isPcKeyboardEnabled) return;
+            const key = e.key.toLowerCase();
+            const note = pcKeyMap[key];
+            if (note && activePcKeys.has(key)) {
+                activePcKeys.delete(key);
+                releaseNote(note);
+            }
+        });
+
+        document.addEventListener("DOMContentLoaded", () => {
+            initUI();
+            updateScale();
+            buildBeatIndicators(); // Setup visual boxes for metronome
+            // Start silent. Visuals only.
+        });
+
+        // --- Audio Engine Initialization ---
+        async function initAudioEngines() {
+            if (isAudioInitialized) return;
+            await Tone.start();
+            
+            // Main Piano Synth
+            synth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "triangle8" },
+                envelope: { attack: 0.01, decay: 0.2, sustain: 0.3, release: 1 }
+            }).toDestination();
+            synth.volume.value = -8; 
+
+            // Metronome Synths (Beep, Click, Woodblock) routed through specific volume node
+            metroVolumeNode = new Tone.Volume(document.getElementById("metro-vol-slider").value).toDestination();
+
+            metroSynths.beep = new Tone.Synth({ 
+                oscillator: { type: "sine" }, 
+                envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.1 } 
+            }).connect(metroVolumeNode);
+            
+            metroSynths.click = new Tone.MembraneSynth({ 
+                pitchDecay: 0.001, octaves: 0.1, 
+                envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.05 } 
+            }).connect(metroVolumeNode);
+            
+            metroSynths.wood = new Tone.MembraneSynth({ 
+                pitchDecay: 0.05, octaves: 1.5, 
+                envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.1 } 
+            }).connect(metroVolumeNode);
+
+            metroSynths.beep.volume.value = -5;
+            metroSynths.click.volume.value = 0;
+            metroSynths.wood.volume.value = 0;
+
+            Tone.Destination.volume.value = document.getElementById("global-vol-slider").value;
+
+            Tone.Transport.scheduleRepeat((time) => {
+                const isTick = beatCount % currentMetroBeats === 0;
+                const mSynth = metroSynths[currentMetroSound];
+                
+                if (currentMetroSound === 'beep') {
+                    mSynth.triggerAttackRelease(isTick ? "C6" : "C5", "32n", time);
+                } else if (currentMetroSound === 'click') {
+                    mSynth.triggerAttackRelease(isTick ? "C5" : "C4", "32n", time, isTick ? 1 : 0.4);
+                } else { // wood
+                    mSynth.triggerAttackRelease(isTick ? "G5" : "C5", "32n", time);
+                }
+
+                Tone.Draw.schedule(() => {
+                    updateBeatIndicators(beatCount % currentMetroBeats);
+                }, time);
+                beatCount++;
+            }, "4n");
+
+            isAudioInitialized = true;
+            toggleMuteState(false);
+            document.getElementById("start-overlay").style.display = "none";
+        }
+
+        function toggleMuteState(forceMute) {
+            isMuted = forceMute !== undefined ? forceMute : !isMuted;
+            Tone.Destination.mute = isMuted;
+            
+            const btn = document.getElementById("btn-mute");
+            if (isMuted) {
+                btn.classList.add("text-red-500");
+                btn.classList.remove("text-cyan-400");
+            } else {
+                btn.classList.remove("text-red-500");
+                btn.classList.add("text-cyan-400");
+            }
+        }
+
+        // --- UI Events ---
+        function initUI() {
+            populateDropdowns();
+            buildPiano();
+            buildCircleOfFifths();
+            buildTonnetz();
+            
+            document.getElementById("scale-root").addEventListener("change", (e) => { currentRoot = e.target.value; updateScale(); });
+            document.getElementById("scale-type").addEventListener("change", (e) => { currentScaleType = e.target.value; updateScale(); });
+            
+            // Audio Auth Request
+            document.getElementById("btn-mute-wrap").addEventListener("click", () => {
+                if (!isAudioInitialized) {
+                    document.getElementById("start-overlay").style.display = "flex";
+                } else {
+                    toggleMuteState();
+                }
+            });
+
+            document.getElementById("start-btn").addEventListener("click", initAudioEngines);
+            document.getElementById("cancel-btn").addEventListener("click", () => {
+                document.getElementById("start-overlay").style.display = "none";
+            });
+
+            // Toggles
+            document.getElementById("toggle-hold").addEventListener("change", (e) => {
+                isHoldMode = e.target.checked;
+                document.getElementById("btn-clear").style.display = isHoldMode ? "block" : "none";
+                if(!isHoldMode) clearAllNotes();
+            });
+
+            document.getElementById("toggle-range").addEventListener("change", (e) => {
+                pianoMode = e.target.checked ? 'full' : 'compact';
+                document.getElementById("lbl-range").innerText = pianoMode === 'full' ? '88 Keys' : '37 Keys';
+                buildPiano();
+                updatePianoHighlights();
+            });
+
+            document.getElementById("toggle-pckey").addEventListener("change", (e) => {
+                isPcKeyboardEnabled = e.target.checked;
+                if (!isPcKeyboardEnabled) {
+                    activePcKeys.forEach(k => {
+                        const note = pcKeyMap[k];
+                        if (note) releaseNote(note);
+                    });
+                    activePcKeys.clear();
+                }
+            });
+
+            document.getElementById("btn-reset-all").addEventListener("click", () => {
+                clearAllNotes();
+                
+                document.getElementById("scale-root").value = "C";
+                document.getElementById("scale-type").value = "major";
+                document.getElementById("scale-root").dispatchEvent(new Event('change'));
+                
+                if (isMetroPlaying) document.getElementById("btn-metro-play").click();
+                document.getElementById("bpm-slider").value = 120;
+                document.getElementById("bpm-slider").dispatchEvent(new Event('input'));
+                document.getElementById("metro-ts").value = "4";
+                document.getElementById("metro-ts").dispatchEvent(new Event('change'));
+                
+                document.getElementById("global-vol-slider").value = 0;
+                document.getElementById("global-vol-slider").dispatchEvent(new Event('input'));
+                document.getElementById("metro-vol-slider").value = -5;
+                document.getElementById("metro-vol-slider").dispatchEvent(new Event('input'));
+                
+                const rangeToggle = document.getElementById("toggle-range");
+                if (rangeToggle.checked) {
+                    rangeToggle.checked = false;
+                    rangeToggle.dispatchEvent(new Event('change'));
+                }
+                
+                const holdToggle = document.getElementById("toggle-hold");
+                if (holdToggle.checked) {
+                    holdToggle.checked = false;
+                    holdToggle.dispatchEvent(new Event('change'));
+                }
+
+                const pcToggle = document.getElementById("toggle-pckey");
+                if (pcToggle.checked) {
+                    pcToggle.checked = false;
+                    pcToggle.dispatchEvent(new Event('change'));
+                }
+            });
+
+            document.getElementById("btn-clear").addEventListener("click", clearAllNotes);
+            document.getElementById("btn-play-chord").addEventListener("click", playExplorerChord);
+
+            // Metronome UI Variables
+            document.getElementById("metro-ts").addEventListener("change", (e) => {
+                currentMetroBeats = parseInt(e.target.value);
+                buildBeatIndicators();
+            });
+            
+            document.getElementById("metro-sound").addEventListener("change", (e) => {
+                currentMetroSound = e.target.value;
+            });
+
+            document.getElementById("bpm-slider").addEventListener("input", (e) => {
+                const bpm = e.target.value;
+                document.getElementById("bpm-display").innerText = bpm;
+                if (isAudioInitialized) Tone.Transport.bpm.value = bpm;
+            });
+
+            document.getElementById("global-vol-slider").addEventListener("input", (e) => {
+                if (isAudioInitialized) Tone.Destination.volume.value = e.target.value;
+            });
+
+            document.getElementById("metro-vol-slider").addEventListener("input", (e) => {
+                if (isAudioInitialized && metroVolumeNode) metroVolumeNode.volume.value = e.target.value;
+            });
+
+            document.getElementById("btn-metro-play").addEventListener("click", () => {
+                if (!isAudioInitialized) {
+                    document.getElementById("start-overlay").style.display = "flex";
+                    return;
+                }
+                
+                isMetroPlaying = !isMetroPlaying;
+                const iconPlay = document.getElementById("icon-play");
+                const iconStop = document.getElementById("icon-stop");
+                
+                if (isMetroPlaying) {
+                    Tone.Transport.bpm.value = document.getElementById("bpm-slider").value;
+                    beatCount = 0;
+                    Tone.Transport.start();
+                    iconPlay.classList.add("hidden");
+                    iconStop.classList.remove("hidden");
+                } else {
+                    Tone.Transport.stop();
+                    iconPlay.classList.remove("hidden");
+                    iconStop.classList.add("hidden");
+                    updateBeatIndicators(-1); // clear highlighting
+                }
+            });
+        }
+
+        function buildBeatIndicators() {
+            const container = document.getElementById("beat-indicators");
+            container.innerHTML = "";
+            for(let i=0; i < currentMetroBeats; i++) {
+                const div = document.createElement("div");
+                div.className = "beat-indicator";
+                div.id = `beat-${i}`;
+                container.appendChild(div);
+            }
+        }
+
+        function updateBeatIndicators(currentBeat) {
+            for(let i=0; i < currentMetroBeats; i++) {
+                const el = document.getElementById(`beat-${i}`);
+                if(el) {
+                    if (i === currentBeat) el.classList.add("active");
+                    else el.classList.remove("active");
+                }
+            }
+        }
+
+        function populateDropdowns() {
+            const rootSel = document.getElementById("scale-root");
+            const cRootSel = document.getElementById("chord-root");
+            roots.forEach(r => {
+                rootSel.add(new Option(r, r));
+                cRootSel.add(new Option(r, r));
+            });
+        }
+
+        // --- Logic Engine ---
+        function triggerNoteStrict(note) {
+            if (synth && !isMuted) synth.triggerAttack(note);
+            activeNotes.add(note);
+            updateUIForNoteChange();
+        }
+
+        function releaseNoteStrict(note) {
+            if (synth) synth.triggerRelease(note);
+            activeNotes.delete(note);
+            updateUIForNoteChange();
+        }
+
+        function playNote(note) {
+            if (isHoldMode) {
+                if (activeNotes.has(note)) releaseNoteStrict(note);
+                else triggerNoteStrict(note);
+            } else {
+                if (!activeNotes.has(note)) triggerNoteStrict(note);
+            }
+        }
+
+        function releaseNote(note) {
+            if (isHoldMode) return;
+            releaseNoteStrict(note);
+        }
+
+        function clearAllNotes() {
+            Array.from(activeNotes).forEach(n => releaseNoteStrict(n));
+        }
+
+        function playExplorerChord() {
+            clearAllNotes();
+            const root = document.getElementById("chord-root").value;
+            const type = document.getElementById("chord-type").value;
+            const chordData = Tonal.Chord.get(root + type);
+            
+            let currentOctave = 4;
+            let lastChroma = -1;
+            
+            chordData.notes.forEach(n => {
+                const pc = Tonal.Note.pitchClass(n);
+                const chroma = Tonal.Note.chroma(pc);
+                if (chroma < lastChroma) currentOctave++;
+                const fullNote = pc + currentOctave;
+                triggerNoteStrict(fullNote);
+                lastChroma = chroma;
+            });
+        }
+
+        function updateUIForNoteChange() {
+            document.querySelectorAll('#piano-container > div').forEach(el => {
+                const n = el.dataset.note;
+                if (activeNotes.has(n)) el.classList.add("key-active");
+                else el.classList.remove("key-active");
+            });
+
+            const notesArr = Array.from(activeNotes).sort((a, b) => Tonal.Note.midi(a) - Tonal.Note.midi(b));
+            const chordBadge = document.getElementById("chord-badge");
+            
+            if (notesArr.length > 0) {
+                const detected = Tonal.Chord.detect(notesArr);
+                chordBadge.innerText = detected.length > 0 ? `Chord: ${detected[0]}` : `Notes: ${notesArr.map(n=>n.slice(0,-1)).join(',')}`;
+                chordBadge.className = "bg-cyan-900/40 text-cyan-400 text-xs px-2 py-1 border border-cyan-800 font-bold";
+            } else {
+                chordBadge.innerText = "Chord: -";
+                chordBadge.className = "bg-panel-dark text-[#aaaaaa] text-xs px-2 py-1 border border-[#555]";
+            }
+
+            renderStaff();
+            updateTonnetzHighlight();
+        }
+
+        function updateScale() {
+            const scaleName = `${currentRoot} ${currentScaleType}`;
+            const scaleData = Tonal.Scale.get(scaleName);
+            currentScaleNotes = scaleData.notes.map(n => Tonal.Note.pitchClass(n));
+            
+            let sigKey = "C";
+            if (currentScaleType === "major") sigKey = currentRoot;
+            else if (currentScaleType === "minor") sigKey = currentRoot + "m";
+            
+            currentKeySignature = keySigMap[sigKey] || "C"; // fallback to C if complex signature mapping fails
+            document.getElementById("key-sig-badge").innerText = `Key: ${currentRoot} ${currentScaleType.split(' ')[0]}`;
+
+            buildDiatonicChords();
+            updatePianoHighlights();
+            updateCircleOfFifthsHighlight();
+            renderStaff(); 
+        }
+
+        function buildDiatonicChords() {
+            const container = document.getElementById("diatonic-chords");
+            container.innerHTML = "";
+            let chords = [];
+            
+            // Try explicit modes first
+            if (currentScaleType === "major") chords = Tonal.Mode.triads("major", currentRoot);
+            else if (currentScaleType === "minor") chords = Tonal.Mode.triads("minor", currentRoot);
+            else {
+                // Approximate for melodic/harmonic using Tonal.js scale notes
+                const scaleData = Tonal.Scale.get(`${currentRoot} ${currentScaleType}`);
+                chords = scaleData.notes.map(n => n + "m"); // Simplification for complex modes
+            }
+
+            const romanMaj = ["I", "ii", "iii", "IV", "V", "vi", "vii°"];
+            const romanMin = ["i", "ii°", "III", "iv", "V", "VI", "vii°"]; // Harmonic minor approximations common in modern theory
+            const numerals = currentScaleType === "major" ? romanMaj : romanMin;
+
+            chords.forEach((chord, i) => {
+                if(i >= numerals.length) return;
+                const btn = document.createElement("button");
+                btn.className = "text-[10px] bg-panel-dark hover:bg-[#444] border border-[#555] px-2 py-1 text-[#e0e0e0] transition-colors flex items-center gap-1 rounded-none";
+                btn.innerHTML = `<span class="text-[#888888]">${numerals[i]}</span> ${chord}`;
+                btn.addEventListener("click", () => {
+                    clearAllNotes();
+                    const cData = Tonal.Chord.get(chord);
+                    if(!cData.empty) {
+                        let oct = 4;
+                        let last = -1;
+                        cData.notes.forEach(n => {
+                            const pc = Tonal.Note.pitchClass(n);
+                            const chroma = Tonal.Note.chroma(pc);
+                            if (chroma < last) oct++;
+                            triggerNoteStrict(pc + oct);
+                            last = chroma;
+                        });
+                    }
+                });
+                container.appendChild(btn);
+            });
+        }
+
+        // --- Layout Builders (Percentage-Based Piano) ---
+        function buildPiano() {
+            const container = document.getElementById("piano-container");
+            container.innerHTML = "";
+            
+            const startMidi = pianoMode === 'compact' ? 48 : 21;
+            const endMidi = pianoMode === 'compact' ? 84 : 108;
+            
+            // Determine total number of white keys
+            let numWhiteKeys = 0;
+            for (let midi = startMidi; midi <= endMidi; midi++) {
+                if (!Tonal.Note.fromMidi(midi).includes("#") && !Tonal.Note.fromMidi(midi).includes("b")) {
+                    numWhiteKeys++;
+                }
+            }
+            
+            let whiteKeyIndex = 0;
+            const whiteKeyWidthPercent = 100 / numWhiteKeys;
+            const blackKeyWidthPercent = whiteKeyWidthPercent * 0.65; // Black key is 65% width of a white key
+            
+            for (let midi = startMidi; midi <= endMidi; midi++) {
+                const noteInfo = Tonal.Note.fromMidi(midi);
+                const isBlack = noteInfo.includes("#") || noteInfo.includes("b");
+                const pureNoteClass = Tonal.Note.pitchClass(noteInfo);
+                
+                const key = document.createElement("div");
+                key.dataset.note = noteInfo;
+                key.dataset.pc = pureNoteClass;
+                
+                key.addEventListener('mousedown', (e) => { e.preventDefault(); playNote(noteInfo); });
+                key.addEventListener('mouseenter', () => { if (isMouseDown && !isHoldMode) playNote(noteInfo); });
+                key.addEventListener('mouseup', () => releaseNote(noteInfo));
+                key.addEventListener('mouseleave', () => releaseNote(noteInfo));
+                key.addEventListener('touchstart', (e) => { e.preventDefault(); playNote(noteInfo); });
+                key.addEventListener('touchend', (e) => { e.preventDefault(); releaseNote(noteInfo); });
+
+                // Responsive label sizing based on mode
+                let textClass = pianoMode === 'compact' ? 'text-[11px]' : 'text-[8px] sm:text-[10px]';
+                const label = document.createElement("span");
+                label.innerText = pureNoteClass;
+                label.className = `absolute bottom-1 left-0 right-0 text-center font-bold pointer-events-none ${textClass} text-[#888]`;
+
+                if (!isBlack) {
+                    key.className = "absolute top-0 bottom-0 bg-[#e0e0e0] border border-[#333] hover:bg-white white-key z-0";
+                    key.style.width = `${whiteKeyWidthPercent}%`;
+                    key.style.left = `${whiteKeyIndex * whiteKeyWidthPercent}%`;
+                    whiteKeyIndex++;
+                    key.appendChild(label);
+                } else {
+                    key.className = "absolute top-0 bg-[#191919] border border-black black-key z-10 hover:bg-[#333]";
+                    key.style.height = "60%";
+                    key.style.width = `${blackKeyWidthPercent}%`;
+                    // Centered between the previous white key and the current one
+                    key.style.left = `${(whiteKeyIndex * whiteKeyWidthPercent) - (blackKeyWidthPercent / 2)}%`;
+                    
+                    label.style.bottom = "4px";
+                    key.appendChild(label);
+                }
+                
+                if (activeNotes.has(noteInfo)) key.classList.add("key-active");
+                container.appendChild(key);
+            }
+        }
+
+        function updatePianoHighlights() {
+            const keys = document.querySelectorAll('#piano-container > div');
+            keys.forEach(key => {
+                const keyPc = key.dataset.pc;
+                const inScale = currentScaleNotes.some(sn => Tonal.Note.chroma(sn) === Tonal.Note.chroma(keyPc));
+                if (inScale) key.classList.add("key-in-scale");
+                else key.classList.remove("key-in-scale");
+            });
+        }
+
+        // --- VexFlow Rendering ---
+        function renderStaff() {
+            const container = document.getElementById("staff-container");
+            container.innerHTML = ""; 
+            
+            const VF = Vex.Flow;
+            const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
+            renderer.resize(450, 180); 
+            
+            const context = renderer.getContext();
+            context.setFont("Arial", 10, "");
+            
+            const strokeCol = "#666666"; 
+            const noteCol = "#38bdf8"; 
+            
+            context.setFillStyle(strokeCol);
+            context.setStrokeStyle(strokeCol);
+
+            const trebleStave = new VF.Stave(10, 10, 430);
+            trebleStave.addClef("treble").addKeySignature(currentKeySignature);
+            trebleStave.setContext(context).draw();
+
+            const bassStave = new VF.Stave(10, 80, 430);
+            bassStave.addClef("bass").addKeySignature(currentKeySignature);
+            bassStave.setContext(context).draw();
+
+            const brace = new VF.StaveConnector(trebleStave, bassStave).setType(3);
+            const lineLeft = new VF.StaveConnector(trebleStave, bassStave).setType(1);
+            const lineRight = new VF.StaveConnector(trebleStave, bassStave).setType(0);
+            
+            [brace, lineLeft, lineRight].forEach(c => c.setContext(context).draw());
+
+            // Process all active notes and sort them lowest to highest
+            const notesArr = Array.from(activeNotes).sort((a,b) => Tonal.Note.midi(a) - Tonal.Note.midi(b));
+
+            let tNotes = [];
+            let bNotes = [];
+            let numBeats = 4;
+
+            if (notesArr.length === 0) {
+                // Safely instantiate and style without chaining to prevent VexFlow 'shouldIgnoreTicks' undefined errors
+                const tRest = new VF.StaveNote({ clef: 'treble', keys: ["b/4"], duration: "wr" });
+                tRest.setStyle({fillStyle: "#555", strokeStyle: "#555"});
+                tNotes.push(tRest);
+                
+                const bRest = new VF.StaveNote({ clef: 'bass', keys: ["d/3"], duration: "wr" });
+                bRest.setStyle({fillStyle: "#555", strokeStyle: "#555"});
+                bNotes.push(bRest);
+            } else {
+                // Active notes: Spread horizontally using GhostNotes for spacing alignment
+                numBeats = notesArr.length;
+                notesArr.forEach(noteName => {
+                    const isTreble = Tonal.Note.midi(noteName) >= 60;
+                    if (isTreble) {
+                        tNotes.push(createSingleVexNote(noteName, 'treble', noteCol));
+                        bNotes.push(new VF.GhostNote({ duration: "q" }));
+                    } else {
+                        tNotes.push(new VF.GhostNote({ duration: "q" }));
+                        bNotes.push(createSingleVexNote(noteName, 'bass', noteCol));
+                    }
+                });
+            }
+
+            const tVoice = new VF.Voice({num_beats: numBeats, beat_value: 4});
+            tVoice.addTickables(tNotes);
+            
+            const bVoice = new VF.Voice({num_beats: numBeats, beat_value: 4});
+            bVoice.addTickables(bNotes);
+
+            // Dynamically scale format width based on the number of notes
+            new VF.Formatter().joinVoices([tVoice, bVoice]).format([tVoice, bVoice], Math.max(330, numBeats * 30));
+
+            tVoice.draw(context, trebleStave);
+            bVoice.draw(context, bassStave);
+        }
+
+        function createSingleVexNote(noteName, clef, color) {
+            const VF = Vex.Flow;
+            const pc = noteName.slice(0, -1);
+            const oct = noteName.slice(-1);
+            let vfKey = `${pc[0].toLowerCase()}`;
+            let acc = null;
+            
+            if (pc.length > 1) {
+               vfKey += pc.substring(1);
+               acc = pc.substring(1);
+            }
+            vfKey += `/${oct}`;
+
+            const staveNote = new VF.StaveNote({ clef: clef, keys: [vfKey], duration: "q" });
+            
+            if (acc) {
+                staveNote.addAccidental(0, new VF.Accidental(acc));
+            }
+            
+            // Safely instantiate annotations without deep chaining
+            const ann = new VF.Annotation(pc);
+            if (VF.Annotation.VerticalJustify && VF.Annotation.VerticalJustify.BOTTOM) {
+                ann.setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
+            }
+            if (ann.setFont) {
+                ann.setFont("Arial", 10, "bold");
+            }
+            staveNote.addModifier(0, ann);
+            
+            staveNote.setStyle({fillStyle: color, strokeStyle: color});
+            return staveNote;
+        }
+
+        // --- Tonnetz SVG ---
+        function buildTonnetz() {
+            const container = document.getElementById("tonnetz-container");
+            container.innerHTML = "";
+            const svgNS = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(svgNS, "svg");
+            
+            const viewW = 900, viewH = 400;
+            svg.setAttribute("viewBox", `${-viewW/2} ${-viewH/2} ${viewW} ${viewH}`);
+            svg.setAttribute("class", "w-full h-full");
+
+            const R = 54; 
+            const H = R * Math.sqrt(3) / 2; 
+
+            const nodes = [];
+            for (let r = -4; r <= 4; r++) {
+                for (let c = -6; c <= 6; c++) {
+                    const pitch = (c * 7 + r * 4) % 12;
+                    const chroma = pitch >= 0 ? pitch : (pitch + 120) % 12;
+                    const x = c * R + r * (R/2);
+                    const y = r * H;
+                    
+                    if (Math.abs(x) > viewW/2 - R || Math.abs(y) > viewH/2 - H) continue;
+
+                    nodes.push({ id: `${c},${r}`, c, r, x, y, chroma });
+                }
+            }
+
+            const gLines = document.createElementNS(svgNS, "g");
+            const gNodes = document.createElementNS(svgNS, "g");
+
+            nodes.forEach(n => {
+                const neighbors = [
+                    nodes.find(o => o.c === n.c+1 && o.r === n.r),
+                    nodes.find(o => o.c === n.c && o.r === n.r+1),
+                    nodes.find(o => o.c === n.c-1 && o.r === n.r+1)
+                ];
+                
+                neighbors.forEach(nb => {
+                    if (nb) {
+                        const line = document.createElementNS(svgNS, "line");
+                        line.setAttribute("x1", n.x); line.setAttribute("y1", n.y);
+                        line.setAttribute("x2", nb.x); line.setAttribute("y2", nb.y);
+                        line.setAttribute("stroke", "#444");
+                        line.setAttribute("stroke-width", "1.5");
+                        gLines.appendChild(line);
+                    }
+                });
+            });
+
+            nodes.forEach(n => {
+                const g = document.createElementNS(svgNS, "g");
+                g.setAttribute("class", "interactive-svg-node tonnetz-node");
+                g.dataset.chroma = n.chroma;
+                
+                const circle = document.createElementNS(svgNS, "circle");
+                circle.setAttribute("cx", n.x);
+                circle.setAttribute("cy", n.y);
+                circle.setAttribute("r", "16");
+                circle.setAttribute("fill", "#222");
+                circle.setAttribute("stroke", "#555");
+                circle.setAttribute("stroke-width", "2");
+
+                const text = document.createElementNS(svgNS, "text");
+                text.setAttribute("x", n.x);
+                text.setAttribute("y", n.y + 3);
+                text.setAttribute("text-anchor", "middle");
+                text.setAttribute("font-size", "10px");
+                text.setAttribute("fill", "#aaaaaa");
+                text.setAttribute("class", "pointer-events-none font-sans font-medium");
+                text.textContent = pitchClassMap[n.chroma];
+
+                g.appendChild(circle);
+                g.appendChild(text);
+                
+                g.addEventListener("mousedown", (e) => { e.preventDefault(); playNote(Tonal.Note.pitchClass(pitchClassMap[n.chroma].split('/')[0]) + "4"); });
+                
+                gNodes.appendChild(g);
+            });
+
+            // Drawing the Visual Legend for the lattice
+            const gLegend = document.createElementNS(svgNS, "g");
+            gLegend.setAttribute("transform", "translate(320, -140)"); 
+
+            const p5Line = document.createElementNS(svgNS, "line");
+            p5Line.setAttribute("x1", "0"); p5Line.setAttribute("y1", "0"); p5Line.setAttribute("x2", "30"); p5Line.setAttribute("y2", "0");
+            p5Line.setAttribute("stroke", "#888"); p5Line.setAttribute("stroke-width", "2");
+            const p5Text = document.createElementNS(svgNS, "text");
+            p5Text.setAttribute("x", "38"); p5Text.setAttribute("y", "4"); p5Text.setAttribute("font-size", "11px"); p5Text.setAttribute("fill", "#888"); p5Text.textContent = "Perfect 5th";
+            
+            const M3Line = document.createElementNS(svgNS, "line");
+            M3Line.setAttribute("x1", "0"); M3Line.setAttribute("y1", "0"); M3Line.setAttribute("x2", "15"); M3Line.setAttribute("y2", "26");
+            M3Line.setAttribute("stroke", "#888"); M3Line.setAttribute("stroke-width", "2");
+            const M3Text = document.createElementNS(svgNS, "text");
+            M3Text.setAttribute("x", "22"); M3Text.setAttribute("y", "32"); M3Text.setAttribute("font-size", "11px"); M3Text.setAttribute("fill", "#888"); M3Text.textContent = "Major 3rd";
+            
+            const m3Line = document.createElementNS(svgNS, "line");
+            m3Line.setAttribute("x1", "0"); m3Line.setAttribute("y1", "0"); m3Line.setAttribute("x2", "-15"); m3Line.setAttribute("y2", "26");
+            m3Line.setAttribute("stroke", "#888"); m3Line.setAttribute("stroke-width", "2");
+            const m3Text = document.createElementNS(svgNS, "text");
+            m3Text.setAttribute("x", "-22"); m3Text.setAttribute("y", "32"); m3Text.setAttribute("text-anchor", "end"); m3Text.setAttribute("font-size", "11px"); m3Text.setAttribute("fill", "#888"); m3Text.textContent = "Minor 3rd";
+
+            gLegend.appendChild(p5Line); gLegend.appendChild(p5Text);
+            gLegend.appendChild(M3Line); gLegend.appendChild(M3Text);
+            gLegend.appendChild(m3Line); gLegend.appendChild(m3Text);
+
+            svg.appendChild(gLines);
+            svg.appendChild(gNodes);
+            svg.appendChild(gLegend);
+            container.appendChild(svg);
+        }
+
+        function updateTonnetzHighlight() {
+            const activeChromas = Array.from(activeNotes).map(n => Tonal.Note.chroma(Tonal.Note.pitchClass(n)));
+            document.querySelectorAll('.tonnetz-node').forEach(node => {
+                if (activeChromas.includes(parseInt(node.dataset.chroma))) {
+                    node.classList.add("svg-node-active");
+                } else {
+                    node.classList.remove("svg-node-active");
+                }
+            });
+        }
+
+        // --- Circle of Fifths ---
+        const majorKeys = ["C", "G", "D", "A", "E", "B", "Gb", "Db", "Ab", "Eb", "Bb", "F"];
+        const minorKeys = ["Am", "Em", "Bm", "F#m", "C#m", "G#m", "Ebm", "Bbm", "Fm", "Cm", "Gm", "Dm"];
+
+        function buildCircleOfFifths() {
+            const container = document.getElementById("cof-container");
+            container.innerHTML = "";
+            const svgNS = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(svgNS, "svg");
+            svg.setAttribute("viewBox", "0 0 400 400");
+            svg.setAttribute("class", "w-full h-full");
+
+            const cx = 200, cy = 200;
+            const rOuter = 180, rMiddle = 120, rInner = 60;
+            const angleStep = 30;
+
+            function getPoint(radius, angle) {
+                const rad = (angle - 90) * Math.PI / 180;
+                return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
+            }
+
+            function createWedgePath(rOut, rIn, startAngle, endAngle) {
+                const p1 = getPoint(rOut, endAngle), p2 = getPoint(rOut, startAngle);
+                const p3 = getPoint(rIn, startAngle), p4 = getPoint(rIn, endAngle);
+                return `M ${p1.x} ${p1.y} A ${rOut} ${rOut} 0 0 0 ${p2.x} ${p2.y} L ${p3.x} ${p3.y} A ${rIn} ${rIn} 0 0 1 ${p4.x} ${p4.y} Z`;
+            }
+
+            for (let i = 0; i < 12; i++) {
+                const startAngle = i * angleStep - 15;
+                const endAngle = startAngle + angleStep;
+                const midAngle = startAngle + 15;
+
+                const gMajor = document.createElementNS(svgNS, "g");
+                gMajor.setAttribute("class", "cof-wedge");
+                gMajor.dataset.key = majorKeys[i];
+                
+                const pathMajor = document.createElementNS(svgNS, "path");
+                pathMajor.setAttribute("d", createWedgePath(rOuter, rMiddle, startAngle, endAngle));
+                pathMajor.setAttribute("fill", "#2a2a2a"); 
+                pathMajor.setAttribute("stroke", "#191919");
+                pathMajor.setAttribute("stroke-width", "2");
+                
+                const textMajor = document.createElementNS(svgNS, "text");
+                const textPosM = getPoint(155, midAngle);
+                textMajor.setAttribute("x", textPosM.x);
+                textMajor.setAttribute("y", textPosM.y + 6);
+                textMajor.setAttribute("text-anchor", "middle");
+                textMajor.setAttribute("fill", "#e0e0e0");
+                textMajor.setAttribute("class", "key-label font-bold text-lg pointer-events-none");
+                textMajor.textContent = majorKeys[i];
+
+                const romanMajor = document.createElementNS(svgNS, "text");
+                const rPosM = getPoint(130, midAngle);
+                romanMajor.setAttribute("x", rPosM.x);
+                romanMajor.setAttribute("y", rPosM.y + 4);
+                romanMajor.setAttribute("text-anchor", "middle");
+                romanMajor.setAttribute("fill", "#38bdf8"); 
+                romanMajor.setAttribute("class", "roman-label font-bold text-[10px] pointer-events-none");
+
+                gMajor.appendChild(pathMajor);
+                gMajor.appendChild(textMajor);
+                gMajor.appendChild(romanMajor);
+                
+                gMajor.addEventListener('click', () => {
+                    document.getElementById("scale-root").value = majorKeys[i];
+                    document.getElementById("scale-type").value = "major";
+                    document.getElementById("scale-root").dispatchEvent(new Event('change'));
+                });
+                svg.appendChild(gMajor);
+
+                const gMinor = document.createElementNS(svgNS, "g");
+                gMinor.setAttribute("class", "cof-wedge");
+                gMinor.dataset.key = minorKeys[i];
+                
+                const pathMinor = document.createElementNS(svgNS, "path");
+                pathMinor.setAttribute("d", createWedgePath(rMiddle, rInner, startAngle, endAngle));
+                pathMinor.setAttribute("fill", "#1a1a1a");
+                pathMinor.setAttribute("stroke", "#222");
+                pathMinor.setAttribute("stroke-width", "2");
+                
+                const textMinor = document.createElementNS(svgNS, "text");
+                const textPosMin = getPoint(95, midAngle);
+                textMinor.setAttribute("x", textPosMin.x);
+                textMinor.setAttribute("y", textPosMin.y + 4);
+                textMinor.setAttribute("text-anchor", "middle");
+                textMinor.setAttribute("fill", "#888888");
+                textMinor.setAttribute("class", "key-label font-bold text-sm pointer-events-none");
+                textMinor.textContent = minorKeys[i];
+                
+                const romanMinor = document.createElementNS(svgNS, "text");
+                const rPosMin = getPoint(72, midAngle);
+                romanMinor.setAttribute("x", rPosMin.x);
+                romanMinor.setAttribute("y", rPosMin.y + 3);
+                romanMinor.setAttribute("text-anchor", "middle");
+                romanMinor.setAttribute("fill", "#888888"); 
+                romanMinor.setAttribute("class", "roman-label font-bold text-[9px] pointer-events-none");
+
+                gMinor.appendChild(pathMinor);
+                gMinor.appendChild(textMinor);
+                gMinor.appendChild(romanMinor);
+                
+                gMinor.addEventListener('click', () => {
+                    document.getElementById("scale-root").value = minorKeys[i].replace('m', '');
+                    document.getElementById("scale-type").value = "minor";
+                    document.getElementById("scale-root").dispatchEvent(new Event('change'));
+                });
+                svg.appendChild(gMinor);
+            }
+            container.appendChild(svg);
+        }
+
+        function updateCircleOfFifthsHighlight() {
+            const wedges = document.querySelectorAll('.cof-wedge');
+            let targetKey = currentRoot;
+            if (currentScaleType !== "major") targetKey += "m"; 
+            
+            const romanMap = currentScaleType === "major" 
+                ? { 0:"I", 2:"ii", 4:"iii", 5:"IV", 7:"V", 9:"vi", 11:"vii°" }
+                : { 0:"i", 2:"ii°", 3:"III", 5:"iv", 7:"v", 8:"VI", 10:"VII" };
+
+            const rootMidi = Tonal.Note.midi(currentRoot + "4");
+
+            wedges.forEach(w => {
+                w.classList.remove('cof-active');
+                if (w.dataset.key === targetKey || w.dataset.key === Tonal.Note.simplify(targetKey)) {
+                    w.classList.add('cof-active');
+                }
+                
+                const romanTextNode = w.querySelector('.roman-label');
+                const wedgeKeyStr = w.dataset.key; 
+                const isMinorWedge = wedgeKeyStr.includes('m');
+                const wedgeRoot = wedgeKeyStr.replace('m', '');
+                
+                let dist = (Tonal.Note.midi(wedgeRoot + "4") - rootMidi) % 12;
+                if (dist < 0) dist += 12; 
+
+                let rn = romanMap[dist];
+                
+                if (rn) {
+                    const isMinorNum = rn === rn.toLowerCase();
+                    if ((isMinorWedge && isMinorNum) || (!isMinorWedge && !isMinorNum)) {
+                        romanTextNode.textContent = rn;
+                    } else {
+                        romanTextNode.textContent = "";
+                    }
+                } else {
+                    romanTextNode.textContent = "";
+                }
+            });
+        }
+    </script>
+</body>
+</html>
